@@ -1,11 +1,201 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import { useState, useCallback, useRef } from 'react';
+import mapboxgl from 'mapbox-gl';
+import MapboxMap from '@/components/MapboxMap';
+import LocationSearch from '@/components/LocationSearch';
+import DirectionsPanel from '@/components/DirectionsPanel';
+import ApiKeyInput from '@/components/ApiKeyInput';
+import { toast } from 'sonner';
 
 const Index = () => {
+  const [accessToken, setAccessToken] = useState<string>('');
+  const [map, setMap] = useState<mapboxgl.Map | null>(null);
+  const [isLoadingDirections, setIsLoadingDirections] = useState(false);
+  const [directions, setDirections] = useState<any>(null);
+  const markersRef = useRef<mapboxgl.Marker[]>([]);
+  const routeLayerId = 'route-layer';
+
+  const handleMapLoad = useCallback((loadedMap: mapboxgl.Map) => {
+    setMap(loadedMap);
+  }, []);
+
+  const clearMarkers = () => {
+    markersRef.current.forEach(marker => marker.remove());
+    markersRef.current = [];
+  };
+
+  const clearRoute = () => {
+    if (map && map.getLayer(routeLayerId)) {
+      map.removeLayer(routeLayerId);
+      map.removeSource(routeLayerId);
+    }
+  };
+
+  const geocodeLocation = async (query: string): Promise<[number, number] | null> => {
+    try {
+      const response = await fetch(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${accessToken}`
+      );
+      const data = await response.json();
+      
+      if (data.features && data.features.length > 0) {
+        return data.features[0].center as [number, number];
+      }
+      return null;
+    } catch (error) {
+      console.error('Geocoding error:', error);
+      return null;
+    }
+  };
+
+  const handleLocationSearch = async (query: string) => {
+    if (!map) return;
+
+    const coordinates = await geocodeLocation(query);
+    
+    if (coordinates) {
+      clearMarkers();
+      clearRoute();
+      setDirections(null);
+
+      const marker = new mapboxgl.Marker({ color: '#0EA5E9' })
+        .setLngLat(coordinates)
+        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>${query}</strong></div>`))
+        .addTo(map);
+
+      markersRef.current.push(marker);
+
+      map.flyTo({
+        center: coordinates,
+        zoom: 14,
+        pitch: 60,
+        duration: 2000,
+        essential: true
+      });
+
+      toast.success('Location found!');
+    } else {
+      toast.error('Location not found. Try a different search.');
+    }
+  };
+
+  const handleGetDirections = async (origin: string, destination: string) => {
+    if (!map) return;
+
+    setIsLoadingDirections(true);
+    clearMarkers();
+    clearRoute();
+    setDirections(null);
+
+    try {
+      const originCoords = await geocodeLocation(origin);
+      const destCoords = await geocodeLocation(destination);
+
+      if (!originCoords || !destCoords) {
+        toast.error('Could not find one or both locations');
+        setIsLoadingDirections(false);
+        return;
+      }
+
+      // Add markers for origin and destination
+      const originMarker = new mapboxgl.Marker({ color: '#0EA5E9' })
+        .setLngLat(originCoords)
+        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>Origin</strong><br/>${origin}</div>`))
+        .addTo(map);
+
+      const destMarker = new mapboxgl.Marker({ color: '#14B8A6' })
+        .setLngLat(destCoords)
+        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>Destination</strong><br/>${destination}</div>`))
+        .addTo(map);
+
+      markersRef.current.push(originMarker, destMarker);
+
+      // Get directions from Mapbox Directions API
+      const directionsUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${originCoords[0]},${originCoords[1]};${destCoords[0]},${destCoords[1]}?geometries=geojson&steps=true&access_token=${accessToken}`;
+      
+      const response = await fetch(directionsUrl);
+      const data = await response.json();
+
+      if (data.routes && data.routes.length > 0) {
+        setDirections(data);
+
+        // Draw route on map
+        const route = data.routes[0].geometry;
+        
+        if (map.getSource(routeLayerId)) {
+          (map.getSource(routeLayerId) as mapboxgl.GeoJSONSource).setData({
+            type: 'Feature',
+            properties: {},
+            geometry: route
+          });
+        } else {
+          map.addSource(routeLayerId, {
+            type: 'geojson',
+            data: {
+              type: 'Feature',
+              properties: {},
+              geometry: route
+            }
+          });
+
+          map.addLayer({
+            id: routeLayerId,
+            type: 'line',
+            source: routeLayerId,
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#0EA5E9',
+              'line-width': 4,
+              'line-opacity': 0.8
+            }
+          });
+        }
+
+        // Fit map to show entire route
+        const bounds = new mapboxgl.LngLatBounds();
+        route.coordinates.forEach((coord: [number, number]) => {
+          bounds.extend(coord);
+        });
+        
+        map.fitBounds(bounds, {
+          padding: 100,
+          pitch: 45,
+          duration: 2000
+        });
+
+        toast.success('Route calculated!');
+      } else {
+        toast.error('No route found');
+      }
+    } catch (error) {
+      console.error('Directions error:', error);
+      toast.error('Failed to get directions');
+    } finally {
+      setIsLoadingDirections(false);
+    }
+  };
+
+  if (!accessToken) {
+    return <ApiKeyInput onSubmit={setAccessToken} />;
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">Welcome to Your Blank App</h1>
-        <p className="text-xl text-muted-foreground">Start building your amazing project here!</p>
+    <div className="relative h-screen w-full bg-background">
+      <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} />
+      
+      <div className="absolute top-4 left-4 right-4 md:left-4 md:right-auto md:w-96 space-y-4 z-10">
+        <LocationSearch onSearch={handleLocationSearch} />
+        <DirectionsPanel 
+          onGetDirections={handleGetDirections}
+          directions={directions}
+          isLoading={isLoadingDirections}
+        />
+      </div>
+
+      <div className="absolute bottom-4 right-4 p-3 bg-card/95 backdrop-blur-glass border border-border rounded-lg shadow-panel text-xs text-muted-foreground">
+        <p>© Mapbox · 3D Map with Routing</p>
       </div>
     </div>
   );
