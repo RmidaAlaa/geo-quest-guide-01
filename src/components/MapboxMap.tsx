@@ -5,21 +5,27 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 interface MapboxMapProps {
   accessToken: string;
   onMapLoad?: (map: mapboxgl.Map) => void;
+  mapStyle?: string;
 }
 
-const MapboxMap = ({ accessToken, onMapLoad }: MapboxMapProps) => {
+const MapboxMap = ({ accessToken, onMapLoad, mapStyle = 'mapbox://styles/mapbox/standard' }: MapboxMapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
 
   useEffect(() => {
-    if (!mapContainer.current || !accessToken || map.current) return;
+    if (!mapContainer.current || !accessToken) return;
+    
+    if (map.current) {
+      map.current.setStyle(mapStyle);
+      return;
+    }
 
     mapboxgl.accessToken = accessToken;
     
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/standard',
+      style: mapStyle,
       projection: 'globe',
       center: [30, 15],
       zoom: 1.5,
@@ -50,7 +56,7 @@ const MapboxMap = ({ accessToken, onMapLoad }: MapboxMapProps) => {
       map.current?.remove();
       map.current = null;
     };
-  }, [accessToken, onMapLoad]);
+  }, [accessToken, onMapLoad, mapStyle]);
 
   return (
     <div className="relative w-full h-full">

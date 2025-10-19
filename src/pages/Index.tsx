@@ -3,11 +3,13 @@ import mapboxgl from 'mapbox-gl';
 import MapboxMap from '@/components/MapboxMap';
 import LocationSearch from '@/components/LocationSearch';
 import DirectionsPanel from '@/components/DirectionsPanel';
+import MapStyleSwitcher from '@/components/MapStyleSwitcher';
 import { toast } from 'sonner';
 
 const Index = () => {
   const accessToken = 'pk.eyJ1Ijoicm1pZGFhYSIsImEiOiJjbWd3ejYwamYwenlpMm1xa3J4OHpmdjg2In0.tumEyRZ2iMmza0hxPxB7Cw';
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
+  const [mapStyle, setMapStyle] = useState('mapbox://styles/mapbox/standard');
   const [isLoadingDirections, setIsLoadingDirections] = useState(false);
   const [directions, setDirections] = useState<any>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
@@ -146,8 +148,9 @@ const Index = () => {
             },
             paint: {
               'line-color': '#0EA5E9',
-              'line-width': 4,
-              'line-opacity': 0.8
+              'line-width': 6,
+              'line-opacity': 0.9,
+              'line-blur': 1
             }
           });
         }
@@ -178,7 +181,7 @@ const Index = () => {
 
   return (
     <div className="relative h-screen w-full bg-background">
-      <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} />
+      <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} mapStyle={mapStyle} />
       
       <div className="absolute top-4 left-4 right-4 md:left-4 md:right-auto md:w-96 space-y-4 z-10">
         <LocationSearch onSearch={handleLocationSearch} />
@@ -186,6 +189,13 @@ const Index = () => {
           onGetDirections={handleGetDirections}
           directions={directions}
           isLoading={isLoadingDirections}
+        />
+      </div>
+
+      <div className="absolute top-4 right-4 z-10">
+        <MapStyleSwitcher 
+          onStyleChange={setMapStyle}
+          currentStyle={mapStyle}
         />
       </div>
 
