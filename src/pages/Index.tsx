@@ -3,11 +3,10 @@ import mapboxgl from 'mapbox-gl';
 import MapboxMap from '@/components/MapboxMap';
 import LocationSearch from '@/components/LocationSearch';
 import DirectionsPanel from '@/components/DirectionsPanel';
-import ApiKeyInput from '@/components/ApiKeyInput';
 import { toast } from 'sonner';
 
 const Index = () => {
-  const [accessToken, setAccessToken] = useState<string>('');
+  const accessToken = 'pk.eyJ1Ijoicm1pZGFhYSIsImEiOiJjbWd3ejYwamYwenlpMm1xa3J4OHpmdjg2In0.tumEyRZ2iMmza0hxPxB7Cw';
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
   const [isLoadingDirections, setIsLoadingDirections] = useState(false);
   const [directions, setDirections] = useState<any>(null);
@@ -176,10 +175,6 @@ const Index = () => {
       setIsLoadingDirections(false);
     }
   };
-
-  if (!accessToken) {
-    return <ApiKeyInput onSubmit={setAccessToken} />;
-  }
 
   return (
     <div className="relative h-screen w-full bg-background">

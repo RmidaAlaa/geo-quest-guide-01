@@ -19,10 +19,11 @@ const MapboxMap = ({ accessToken, onMapLoad }: MapboxMapProps) => {
     
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: [-74.5, 40],
-      zoom: 9,
-      pitch: 45,
+      style: 'mapbox://styles/mapbox/standard',
+      projection: 'globe',
+      center: [30, 15],
+      zoom: 1.5,
+      pitch: 0,
       bearing: 0,
       antialias: true,
     });
@@ -34,69 +35,10 @@ const MapboxMap = ({ accessToken, onMapLoad }: MapboxMapProps) => {
       'top-right'
     );
 
-    map.current.on('load', () => {
+    map.current.on('style.load', () => {
       if (!map.current) return;
       
-      // Add 3D buildings
-      const layers = map.current.getStyle().layers;
-      const labelLayerId = layers?.find(
-        (layer) => layer.type === 'symbol' && layer.layout?.['text-field']
-      )?.id;
-
-      map.current.addLayer(
-        {
-          id: 'add-3d-buildings',
-          source: 'composite',
-          'source-layer': 'building',
-          filter: ['==', 'extrude', 'true'],
-          type: 'fill-extrusion',
-          minzoom: 15,
-          paint: {
-            'fill-extrusion-color': '#aaa',
-            'fill-extrusion-height': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              15,
-              0,
-              15.05,
-              ['get', 'height'],
-            ],
-            'fill-extrusion-base': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              15,
-              0,
-              15.05,
-              ['get', 'min_height'],
-            ],
-            'fill-extrusion-opacity': 0.6,
-          },
-        },
-        labelLayerId
-      );
-
-      // Add terrain
-      map.current.addSource('mapbox-dem', {
-        type: 'raster-dem',
-        url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
-        tileSize: 512,
-        maxzoom: 14,
-      });
-      
-      map.current.setTerrain({ source: 'mapbox-dem', exaggeration: 1.5 });
-      
-      // Add sky layer
-      map.current.addLayer({
-        id: 'sky',
-        type: 'sky',
-        paint: {
-          'sky-type': 'atmosphere',
-          'sky-atmosphere-sun': [0.0, 0.0],
-          'sky-atmosphere-sun-intensity': 15,
-        },
-      });
+      map.current.setFog({});
 
       setMapLoaded(true);
       if (onMapLoad && map.current) {
