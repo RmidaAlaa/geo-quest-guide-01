@@ -6,9 +6,6 @@ interface CesiumMapProps {
   onMapLoad?: (viewer: Cesium.Viewer) => void;
 }
 
-// Set Cesium base URL for assets
-(window as any).CESIUM_BASE_URL = '/node_modules/cesium/Build/Cesium/';
-
 const CesiumMap = ({ onMapLoad }: CesiumMapProps) => {
   const cesiumContainer = useRef<HTMLDivElement>(null);
   const viewer = useRef<Cesium.Viewer | null>(null);
@@ -18,10 +15,11 @@ const CesiumMap = ({ onMapLoad }: CesiumMapProps) => {
     if (!cesiumContainer.current || viewer.current) return;
 
     const initViewer = async () => {
-      // Set Cesium Ion access token (using default token for demo)
-      Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJlYWE1OWUxNy1mMWZiLTQzYjYtYTQ0OS1kMWFjYmFkNjc5YzciLCJpZCI6NTc3MzMsImlhdCI6MTYyNzg0NTE4Mn0.XcKpgANiY19MC4bdFUXMVEBToBmqS8kuYpUlxJHYZxk';
+      try {
+        // Set Cesium Ion access token (using default token for demo)
+        Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJlYWE1OWUxNy1mMWZiLTQzYjYtYTQ0OS1kMWFjYmFkNjc5YzciLCJpZCI6NTc3MzMsImlhdCI6MTYyNzg0NTE4Mn0.XcKpgANiY19MC4bdFUXMVEBToBmqS8kuYpUlxJHYZxk';
 
-      const terrainProvider = await Cesium.createWorldTerrainAsync();
+        const terrainProvider = await Cesium.createWorldTerrainAsync();
 
       viewer.current = new Cesium.Viewer(cesiumContainer.current!, {
         terrainProvider,
@@ -51,9 +49,13 @@ const CesiumMap = ({ onMapLoad }: CesiumMapProps) => {
         },
       });
 
-      setMapLoaded(true);
-      if (onMapLoad && viewer.current) {
-        onMapLoad(viewer.current);
+        setMapLoaded(true);
+        if (onMapLoad && viewer.current) {
+          onMapLoad(viewer.current);
+        }
+      } catch (error) {
+        console.error('Error initializing Cesium viewer:', error);
+        setMapLoaded(true);
       }
     };
 
