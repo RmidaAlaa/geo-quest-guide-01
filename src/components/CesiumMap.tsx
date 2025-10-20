@@ -10,44 +10,85 @@ const CesiumMap = ({ onMapLoad }: CesiumMapProps) => {
   const cesiumContainer = useRef<HTMLDivElement>(null);
   const viewer = useRef<Cesium.Viewer | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!cesiumContainer.current || viewer.current) return;
 
     const initViewer = async () => {
+      // Guard: WebGL support (broad check to avoid TS type mismatches across Cesium versions)
+      const hasWebGL =
+        typeof (window as any).WebGL2RenderingContext !== 'undefined' ||
+        typeof (window as any).WebGLRenderingContext !== 'undefined';
+      if (!hasWebGL) {
+        console.error('WebGL is not supported by this browser/hardware.');
+        setMapLoaded(true);
+        return;
+      }
+
       try {
-        // Set Cesium Ion access token (using default token for demo)
-        Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJlYWE1OWUxNy1mMWZiLTQzYjYtYTQ0OS1kMWFjYmFkNjc5YzciLCJpZCI6NTc3MzMsImlhdCI6MTYyNzg0NTE4Mn0.XcKpgANiY19MC4bdFUXMVEBToBmqS8kuYpUlxJHYZxk';
+        // Optional: Use env var if provided; otherwise we'll fall back to non-Ion providers
+        const ionToken = (import.meta as any).env?.VITE_CESIUM_ION_TOKEN as string | undefined;
+        if (ionToken) {
+          Cesium.Ion.defaultAccessToken = ionToken;
+        }
 
-        const terrainProvider = await Cesium.createWorldTerrainAsync();
+        // Terrain with safe fallback (avoids white screen if Ion is unavailable)
+        let terrainProvider: Cesium.TerrainProvider | undefined;
+        try {
+          terrainProvider = await Cesium.createWorldTerrainAsync();
+        } catch (e) {
+          console.warn('Falling back to EllipsoidTerrainProvider:', e);
+          terrainProvider = new Cesium.EllipsoidTerrainProvider();
+        }
 
-      viewer.current = new Cesium.Viewer(cesiumContainer.current!, {
-        terrainProvider,
-        baseLayerPicker: false,
-        geocoder: false,
-        homeButton: false,
-        sceneModePicker: false,
-        navigationHelpButton: false,
-        animation: false,
-        timeline: false,
-        fullscreenButton: false,
-        vrButton: false,
-        infoBox: true,
-        selectionIndicator: true,
-      });
+        // Imagery with safe fallback (OSM) when Ion imagery cannot be fetched
+        let imageryProvider: Cesium.ImageryProvider | undefined;
+        try {
+          imageryProvider = await Cesium.createWorldImageryAsync({
+            style: Cesium.IonWorldImageryStyle.AERIAL_WITH_LABELS,
+          });
+        } catch (e) {
+          console.warn('Falling back to OpenStreetMapImageryProvider:', e);
+          imageryProvider = new Cesium.OpenStreetMapImageryProvider({
+            url: 'https://a.tile.openstreetmap.org/',
+          });
+        }
 
-      // Enable lighting
-      viewer.current.scene.globe.enableLighting = true;
+        viewer.current = new Cesium.Viewer(cesiumContainer.current!, {
+          terrainProvider,
+          baseLayerPicker: false,
+          geocoder: false,
+          homeButton: false,
+          sceneModePicker: false,
+          navigationHelpButton: false,
+          animation: false,
+          timeline: false,
+          fullscreenButton: false,
+          vrButton: false,
+          infoBox: true,
+          selectionIndicator: true,
+        });
 
-      // Set initial camera position
-      viewer.current.camera.setView({
-        destination: Cesium.Cartesian3.fromDegrees(30, 15, 15000000),
-        orientation: {
-          heading: Cesium.Math.toRadians(0),
-          pitch: Cesium.Math.toRadians(-90),
-          roll: 0.0,
-        },
-      });
+        // Apply imagery provider explicitly (keeps types happy across Cesium versions)
+        if (imageryProvider) {
+          const layers = viewer.current.imageryLayers;
+          layers.removeAll();
+          layers.addImageryProvider(imageryProvider);
+        }
+
+        // Enable lighting
+        viewer.current.scene.globe.enableLighting = true;
+
+        // Set initial camera position
+        viewer.current.camera.setView({
+          destination: Cesium.Cartesian3.fromDegrees(30, 15, 15000000),
+          orientation: {
+            heading: Cesium.Math.toRadians(0),
+            pitch: Cesium.Math.toRadians(-90),
+            roll: 0.0,
+          },
+        });
 
         setMapLoaded(true);
         if (onMapLoad && viewer.current) {
