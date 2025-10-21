@@ -18,6 +18,7 @@ const Index = () => {
   const [isLoadingDirections, setIsLoadingDirections] = useState(false);
   const [directions, setDirections] = useState<any>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
+  const cesiumEntitiesRef = useRef<Cesium.Entity[]>([]);
   const routeLayerId = 'route-layer';
 
   const handleMapLoad = useCallback((loadedMap: mapboxgl.Map) => {
@@ -31,6 +32,11 @@ const Index = () => {
   const clearMarkers = () => {
     markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
+    
+    if (cesiumViewer) {
+      cesiumEntitiesRef.current.forEach(entity => cesiumViewer.entities.remove(entity));
+      cesiumEntitiesRef.current = [];
+    }
   };
 
   const clearRoute = () => {
@@ -40,15 +46,26 @@ const Index = () => {
     }
   };
 
-  const geocodeLocation = async (query: string): Promise<[number, number] | null> => {
+  const geocodeLocation = async (query: string): Promise<{
+    coordinates: [number, number];
+    bbox?: [number, number, number, number];
+    placeType?: string;
+    placeName?: string;
+  } | null> => {
     try {
       const response = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${accessToken}`
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${accessToken}&limit=1`
       );
       const data = await response.json();
       
       if (data.features && data.features.length > 0) {
-        return data.features[0].center as [number, number];
+        const feature = data.features[0];
+        return {
+          coordinates: feature.center as [number, number],
+          bbox: feature.bbox,
+          placeType: feature.place_type?.[0],
+          placeName: feature.place_name
+        };
       }
       return null;
     } catch (error) {
@@ -61,49 +78,119 @@ const Index = () => {
     if (mapType === 'mapbox' && !map) return;
     if (mapType === 'cesium' && !cesiumViewer) return;
 
-    const coordinates = await geocodeLocation(query);
+    const locationData = await geocodeLocation(query);
     
-    if (coordinates) {
+    if (locationData) {
       clearMarkers();
       clearRoute();
       setDirections(null);
 
+      const { coordinates, bbox, placeType, placeName } = locationData;
+
+      // Determine zoom/altitude based on place type
+      let zoom = 14;
+      let altitude = 5000;
+      
+      if (placeType === 'country') {
+        zoom = 5;
+        altitude = 1000000;
+      } else if (placeType === 'region') {
+        zoom = 7;
+        altitude = 500000;
+      } else if (placeType === 'place' || placeType === 'district') {
+        zoom = 11;
+        altitude = 50000;
+      } else if (placeType === 'locality' || placeType === 'neighborhood') {
+        zoom = 13;
+        altitude = 15000;
+      } else if (placeType === 'address' || placeType === 'poi') {
+        zoom = 16;
+        altitude = 2000;
+      }
+
       if (mapType === 'mapbox' && map) {
         const marker = new mapboxgl.Marker({ color: '#0EA5E9' })
           .setLngLat(coordinates)
-          .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>${query}</strong></div>`))
+          .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>${placeName || query}</strong></div>`))
           .addTo(map);
 
         markersRef.current.push(marker);
 
-        map.flyTo({
-          center: coordinates,
-          zoom: 14,
-          pitch: 60,
-          duration: 2000,
-          essential: true
-        });
+        // Use bbox for better framing if available
+        if (bbox) {
+          map.fitBounds(
+            [
+              [bbox[0], bbox[1]],
+              [bbox[2], bbox[3]]
+            ],
+            {
+              padding: 100,
+              pitch: 60,
+              duration: 2000,
+              maxZoom: 16
+            }
+          );
+        } else {
+          map.flyTo({
+            center: coordinates,
+            zoom: zoom,
+            pitch: 60,
+            duration: 2000,
+            essential: true
+          });
+        }
       } else if (mapType === 'cesium' && cesiumViewer) {
-        cesiumViewer.entities.add({
+        const entity = cesiumViewer.entities.add({
           position: Cesium.Cartesian3.fromDegrees(coordinates[0], coordinates[1]),
           point: {
-            pixelSize: 10,
+            pixelSize: 12,
             color: Cesium.Color.fromCssColorString('#0EA5E9'),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 2
           },
           label: {
-            text: query,
+            text: placeName || query,
             font: '14pt sans-serif',
             style: Cesium.LabelStyle.FILL_AND_OUTLINE,
             outlineWidth: 2,
             verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            pixelOffset: new Cesium.Cartesian2(0, -9),
+            pixelOffset: new Cesium.Cartesian2(0, -12),
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK
           },
         });
 
-        cesiumViewer.camera.flyTo({
-          destination: Cesium.Cartesian3.fromDegrees(coordinates[0], coordinates[1], 5000),
-          duration: 2,
-        });
+        cesiumEntitiesRef.current.push(entity);
+
+        // Use bbox for better framing if available
+        if (bbox && bbox.length === 4) {
+          const west = Cesium.Math.toRadians(bbox[0]);
+          const south = Cesium.Math.toRadians(bbox[1]);
+          const east = Cesium.Math.toRadians(bbox[2]);
+          const north = Cesium.Math.toRadians(bbox[3]);
+
+          const rectangle = new Cesium.Rectangle(west, south, east, north);
+          
+          cesiumViewer.camera.flyTo({
+            destination: cesiumViewer.camera.getRectangleCameraCoordinates(rectangle),
+            duration: 2,
+            orientation: {
+              heading: Cesium.Math.toRadians(0),
+              pitch: Cesium.Math.toRadians(-45),
+              roll: 0.0
+            }
+          });
+        } else {
+          cesiumViewer.camera.flyTo({
+            destination: Cesium.Cartesian3.fromDegrees(coordinates[0], coordinates[1], altitude),
+            duration: 2,
+            orientation: {
+              heading: Cesium.Math.toRadians(0),
+              pitch: Cesium.Math.toRadians(-45),
+              roll: 0.0
+            }
+          });
+        }
       }
 
       toast.success('Location found!');
@@ -121,30 +208,33 @@ const Index = () => {
     setDirections(null);
 
     try {
-      const originCoords = await geocodeLocation(origin);
-      const destCoords = await geocodeLocation(destination);
+      const originData = await geocodeLocation(origin);
+      const destData = await geocodeLocation(destination);
 
-      if (!originCoords || !destCoords) {
+      if (!originData || !destData) {
         toast.error('Could not find one or both locations');
         setIsLoadingDirections(false);
         return;
       }
 
+      const originCoords = originData.coordinates;
+      const destCoords = destData.coordinates;
+
       // Add markers for origin and destination
       const originMarker = new mapboxgl.Marker({ color: '#0EA5E9' })
         .setLngLat(originCoords)
-        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>Origin</strong><br/>${origin}</div>`))
+        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>Origin</strong><br/>${originData.placeName || origin}</div>`))
         .addTo(map);
 
       const destMarker = new mapboxgl.Marker({ color: '#14B8A6' })
         .setLngLat(destCoords)
-        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>Destination</strong><br/>${destination}</div>`))
+        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>Destination</strong><br/>${destData.placeName || destination}</div>`))
         .addTo(map);
 
       markersRef.current.push(originMarker, destMarker);
 
-      // Get directions from Mapbox Directions API
-      const directionsUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${originCoords[0]},${originCoords[1]};${destCoords[0]},${destCoords[1]}?geometries=geojson&steps=true&access_token=${accessToken}`;
+      // Get directions from Mapbox Directions API with higher precision
+      const directionsUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${originCoords[0]},${originCoords[1]};${destCoords[0]},${destCoords[1]}?geometries=geojson&steps=true&overview=full&access_token=${accessToken}`;
       
       const response = await fetch(directionsUrl);
       const data = await response.json();

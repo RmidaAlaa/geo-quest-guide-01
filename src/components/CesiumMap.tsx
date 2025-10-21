@@ -13,7 +13,11 @@ const CesiumMap = ({ onMapLoad }: CesiumMapProps) => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!cesiumContainer.current || viewer.current) return;
+    if (viewer.current) return;
+    if (!cesiumContainer.current) {
+      console.warn('Cesium container not ready');
+      return;
+    }
 
     const initViewer = async () => {
       // Guard: WebGL support (broad check to avoid TS type mismatches across Cesium versions)
