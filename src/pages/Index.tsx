@@ -4,6 +4,7 @@ import MapboxMap from '@/components/MapboxMap';
 import LocationSearch from '@/components/LocationSearch';
 import DirectionsPanel from '@/components/DirectionsPanel';
 import MapStyleSwitcher from '@/components/MapStyleSwitcher';
+import ViewModeSwitcher from '@/components/ViewModeSwitcher';
 import { Button } from '@/components/ui/button';
 import { Navigation, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -42,8 +43,9 @@ const Index = () => {
     placeName?: string;
   } | null> => {
     try {
+      // Use higher precision with types and language parameters
       const response = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${accessToken}&limit=1`
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${accessToken}&limit=1&types=country,region,postcode,district,place,locality,neighborhood,address,poi&language=en`
       );
       const data = await response.json();
       
@@ -231,11 +233,17 @@ const Index = () => {
   };
 
   return (
-    <div className="relative h-screen w-full bg-background">
+    <div className="relative h-screen w-full bg-background overflow-hidden">
       <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} mapStyle={mapStyle} viewMode={viewMode} />
       
-      <div className="absolute top-4 left-4 right-4 md:left-4 md:right-auto md:w-96 space-y-4 z-10">
-        <LocationSearch onSearch={handleLocationSearch} />
+      {/* Search area with style switcher */}
+      <div className="absolute top-2 left-2 right-2 sm:top-4 sm:left-4 sm:right-auto sm:w-96 space-y-3 z-10">
+        <LocationSearch onSearch={handleLocationSearch}>
+          <MapStyleSwitcher 
+            onStyleChange={setMapStyle}
+            currentStyle={mapStyle}
+          />
+        </LocationSearch>
         {showDirections && (
           <div className="relative">
             <Button
@@ -255,27 +263,25 @@ const Index = () => {
         )}
       </div>
 
+      {/* Right side controls */}
+      <div className="absolute top-20 sm:top-4 right-2 sm:right-4 flex flex-col gap-2 z-10">
+        <ViewModeSwitcher viewMode={viewMode} onViewModeChange={setViewMode} />
+      </div>
+
       {/* Directions toggle button */}
       {!showDirections && (
         <Button
           variant="default"
           size="icon"
-          className="absolute bottom-20 left-4 h-12 w-12 rounded-full shadow-lg z-10"
+          className="absolute bottom-20 left-2 sm:left-4 h-11 w-11 sm:h-12 sm:w-12 rounded-full shadow-lg z-10"
           onClick={() => setShowDirections(true)}
         >
           <Navigation className="h-5 w-5" />
         </Button>
       )}
 
-      <div className="absolute top-4 right-4 space-y-2 z-10">
-        <MapStyleSwitcher 
-          onStyleChange={setMapStyle}
-          currentStyle={mapStyle}
-        />
-      </div>
-
-      <div className="absolute bottom-4 right-4 p-3 bg-card/95 backdrop-blur-glass border border-border rounded-lg shadow-panel text-xs text-muted-foreground">
-        <p>© Mapbox · 3D Map Viewer</p>
+      <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 p-2 sm:p-3 bg-card/95 backdrop-blur-sm border border-border rounded-lg shadow-lg text-xs text-muted-foreground">
+        <p>© Mapbox · {viewMode === '3d' ? '3D Globe' : '2D Map'}</p>
       </div>
     </div>
   );

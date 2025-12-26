@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigation, MapPin, Flag, ArrowRight } from 'lucide-react';
+import { Navigation, MapPin, Flag, ExternalLink } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -9,11 +9,20 @@ interface DirectionsPanelProps {
   onGetDirections: (origin: string, destination: string) => void;
   directions?: any;
   isLoading?: boolean;
+  origin?: string;
+  destination?: string;
 }
 
-const DirectionsPanel = ({ onGetDirections, directions, isLoading }: DirectionsPanelProps) => {
-  const [origin, setOrigin] = useState('');
-  const [destination, setDestination] = useState('');
+const DirectionsPanel = ({ onGetDirections, directions, isLoading, origin: originProp, destination: destProp }: DirectionsPanelProps) => {
+  const [origin, setOrigin] = useState(originProp || '');
+  const [destination, setDestination] = useState(destProp || '');
+
+  const openInGoogleMaps = () => {
+    if (origin && destination) {
+      const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+      window.open(url, '_blank');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,19 +73,31 @@ const DirectionsPanel = ({ onGetDirections, directions, isLoading }: DirectionsP
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? (
-            <>
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-foreground mr-2" />
-              Loading route...
-            </>
-          ) : (
-            <>
-              <Navigation className="h-4 w-4 mr-2" />
-              Get Directions
-            </>
-          )}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit" className="flex-1" disabled={isLoading}>
+            {isLoading ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-foreground mr-2" />
+                Loading...
+              </>
+            ) : (
+              <>
+                <Navigation className="h-4 w-4 mr-2" />
+                Get Directions
+              </>
+            )}
+          </Button>
+          <Button 
+            type="button" 
+            variant="outline" 
+            size="icon"
+            onClick={openInGoogleMaps}
+            disabled={!origin || !destination}
+            title="Open in Google Maps"
+          >
+            <ExternalLink className="h-4 w-4" />
+          </Button>
+        </div>
       </form>
 
       {directions && directions.routes && directions.routes.length > 0 && (
