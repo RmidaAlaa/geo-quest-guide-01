@@ -4,13 +4,25 @@ import 'cesium/Build/Cesium/Widgets/widgets.css';
 
 interface CesiumMapProps {
   onMapLoad?: (viewer: Cesium.Viewer) => void;
+  viewMode?: '2d' | '3d';
 }
 
-const CesiumMap = ({ onMapLoad }: CesiumMapProps) => {
+const CesiumMap = ({ onMapLoad, viewMode = '3d' }: CesiumMapProps) => {
   const cesiumContainer = useRef<HTMLDivElement>(null);
   const viewer = useRef<Cesium.Viewer | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Handle view mode changes
+  useEffect(() => {
+    if (!viewer.current || !mapLoaded) return;
+
+    if (viewMode === '2d') {
+      viewer.current.scene.morphTo2D(1.0);
+    } else {
+      viewer.current.scene.morphTo3D(1.0);
+    }
+  }, [viewMode, mapLoaded]);
 
   useEffect(() => {
     if (viewer.current) return;

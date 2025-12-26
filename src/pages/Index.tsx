@@ -7,11 +7,13 @@ import LocationSearch from '@/components/LocationSearch';
 import DirectionsPanel from '@/components/DirectionsPanel';
 import MapStyleSwitcher from '@/components/MapStyleSwitcher';
 import MapTypeSwitcher from '@/components/MapTypeSwitcher';
+import ViewModeSwitcher from '@/components/ViewModeSwitcher';
 import { toast } from 'sonner';
 
 const Index = () => {
   const accessToken = 'pk.eyJ1Ijoicm1pZGFhYSIsImEiOiJjbWd3ejYwamYwenlpMm1xa3J4OHpmdjg2In0.tumEyRZ2iMmza0hxPxB7Cw';
   const [mapType, setMapType] = useState<'mapbox' | 'cesium'>('mapbox');
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('3d');
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
   const [cesiumViewer, setCesiumViewer] = useState<Cesium.Viewer | null>(null);
   const [mapStyle, setMapStyle] = useState('mapbox://styles/mapbox/standard');
@@ -305,9 +307,9 @@ const Index = () => {
   return (
     <div className="relative h-screen w-full bg-background">
       {mapType === 'mapbox' ? (
-        <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} mapStyle={mapStyle} />
+        <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} mapStyle={mapStyle} viewMode={viewMode} />
       ) : (
-        <CesiumMap onMapLoad={handleCesiumLoad} />
+        <CesiumMap onMapLoad={handleCesiumLoad} viewMode={viewMode} />
       )}
       
       <div className="absolute top-4 left-4 right-4 md:left-4 md:right-auto md:w-96 space-y-4 z-10">
@@ -325,6 +327,10 @@ const Index = () => {
         <MapTypeSwitcher 
           currentMap={mapType}
           onMapChange={setMapType}
+        />
+        <ViewModeSwitcher
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
         />
         {mapType === 'mapbox' && (
           <MapStyleSwitcher 
