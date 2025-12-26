@@ -6,12 +6,33 @@ interface MapboxMapProps {
   accessToken: string;
   onMapLoad?: (map: mapboxgl.Map) => void;
   mapStyle?: string;
+  viewMode?: '2d' | '3d';
 }
 
-const MapboxMap = ({ accessToken, onMapLoad, mapStyle = 'mapbox://styles/mapbox/standard' }: MapboxMapProps) => {
+const MapboxMap = ({ accessToken, onMapLoad, mapStyle = 'mapbox://styles/mapbox/standard', viewMode = '3d' }: MapboxMapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
+
+  // Handle view mode changes
+  useEffect(() => {
+    if (!map.current || !mapLoaded) return;
+
+    if (viewMode === '2d') {
+      map.current.setProjection('mercator');
+      map.current.easeTo({
+        pitch: 0,
+        bearing: 0,
+        duration: 1000
+      });
+    } else {
+      map.current.setProjection('globe');
+      map.current.easeTo({
+        pitch: 45,
+        duration: 1000
+      });
+    }
+  }, [viewMode, mapLoaded]);
 
   useEffect(() => {
     if (!mapContainer.current || !accessToken) return;
@@ -23,13 +44,15 @@ const MapboxMap = ({ accessToken, onMapLoad, mapStyle = 'mapbox://styles/mapbox/
 
     mapboxgl.accessToken = accessToken;
     
+    const is3D = viewMode === '3d';
+    
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
       style: mapStyle,
-      projection: 'globe',
+      projection: is3D ? 'globe' : 'mercator',
       center: [30, 15],
       zoom: 1.5,
-      pitch: 0,
+      pitch: is3D ? 45 : 0,
       bearing: 0,
       antialias: true,
     });
@@ -44,7 +67,9 @@ const MapboxMap = ({ accessToken, onMapLoad, mapStyle = 'mapbox://styles/mapbox/
     map.current.on('style.load', () => {
       if (!map.current) return;
       
-      map.current.setFog({});
+      if (viewMode === '3d') {
+        map.current.setFog({});
+      }
 
       setMapLoaded(true);
       if (onMapLoad && map.current) {
