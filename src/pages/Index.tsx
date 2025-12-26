@@ -1,44 +1,31 @@
 import { useState, useCallback, useRef } from 'react';
 import mapboxgl from 'mapbox-gl';
-import * as Cesium from 'cesium';
 import MapboxMap from '@/components/MapboxMap';
-import CesiumMap from '@/components/CesiumMap';
 import LocationSearch from '@/components/LocationSearch';
 import DirectionsPanel from '@/components/DirectionsPanel';
 import MapStyleSwitcher from '@/components/MapStyleSwitcher';
-import MapTypeSwitcher from '@/components/MapTypeSwitcher';
-import ViewModeSwitcher from '@/components/ViewModeSwitcher';
+import { Button } from '@/components/ui/button';
+import { Navigation, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 const Index = () => {
   const accessToken = 'pk.eyJ1Ijoicm1pZGFhYSIsImEiOiJjbWd3ejYwamYwenlpMm1xa3J4OHpmdjg2In0.tumEyRZ2iMmza0hxPxB7Cw';
-  const [mapType, setMapType] = useState<'mapbox' | 'cesium'>('mapbox');
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('3d');
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
-  const [cesiumViewer, setCesiumViewer] = useState<Cesium.Viewer | null>(null);
   const [mapStyle, setMapStyle] = useState('mapbox://styles/mapbox/standard');
   const [isLoadingDirections, setIsLoadingDirections] = useState(false);
   const [directions, setDirections] = useState<any>(null);
+  const [showDirections, setShowDirections] = useState(false);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
-  const cesiumEntitiesRef = useRef<Cesium.Entity[]>([]);
   const routeLayerId = 'route-layer';
 
   const handleMapLoad = useCallback((loadedMap: mapboxgl.Map) => {
     setMap(loadedMap);
   }, []);
 
-  const handleCesiumLoad = useCallback((viewer: Cesium.Viewer) => {
-    setCesiumViewer(viewer);
-  }, []);
-
   const clearMarkers = () => {
     markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
-    
-    if (cesiumViewer) {
-      cesiumEntitiesRef.current.forEach(entity => cesiumViewer.entities.remove(entity));
-      cesiumEntitiesRef.current = [];
-    }
   };
 
   const clearRoute = () => {
@@ -77,8 +64,7 @@ const Index = () => {
   };
 
   const handleLocationSearch = async (query: string) => {
-    if (mapType === 'mapbox' && !map) return;
-    if (mapType === 'cesium' && !cesiumViewer) return;
+    if (!map) return;
 
     const locationData = await geocodeLocation(query);
     
@@ -89,110 +75,50 @@ const Index = () => {
 
       const { coordinates, bbox, placeType, placeName } = locationData;
 
-      // Determine zoom/altitude based on place type
+      // Determine zoom based on place type
       let zoom = 14;
-      let altitude = 5000;
       
       if (placeType === 'country') {
         zoom = 5;
-        altitude = 1000000;
       } else if (placeType === 'region') {
         zoom = 7;
-        altitude = 500000;
       } else if (placeType === 'place' || placeType === 'district') {
         zoom = 11;
-        altitude = 50000;
       } else if (placeType === 'locality' || placeType === 'neighborhood') {
         zoom = 13;
-        altitude = 15000;
       } else if (placeType === 'address' || placeType === 'poi') {
         zoom = 16;
-        altitude = 2000;
       }
 
-      if (mapType === 'mapbox' && map) {
-        const marker = new mapboxgl.Marker({ color: '#0EA5E9' })
-          .setLngLat(coordinates)
-          .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>${placeName || query}</strong></div>`))
-          .addTo(map);
+      const marker = new mapboxgl.Marker({ color: '#0EA5E9' })
+        .setLngLat(coordinates)
+        .setPopup(new mapboxgl.Popup().setHTML(`<div class="p-2"><strong>${placeName || query}</strong></div>`))
+        .addTo(map);
 
-        markersRef.current.push(marker);
+      markersRef.current.push(marker);
 
-        // Use bbox for better framing if available
-        if (bbox) {
-          map.fitBounds(
-            [
-              [bbox[0], bbox[1]],
-              [bbox[2], bbox[3]]
-            ],
-            {
-              padding: 100,
-              pitch: 60,
-              duration: 2000,
-              maxZoom: 16
-            }
-          );
-        } else {
-          map.flyTo({
-            center: coordinates,
-            zoom: zoom,
-            pitch: 60,
+      // Use bbox for better framing if available
+      if (bbox) {
+        map.fitBounds(
+          [
+            [bbox[0], bbox[1]],
+            [bbox[2], bbox[3]]
+          ],
+          {
+            padding: 100,
+            pitch: viewMode === '3d' ? 60 : 0,
             duration: 2000,
-            essential: true
-          });
-        }
-      } else if (mapType === 'cesium' && cesiumViewer) {
-        const entity = cesiumViewer.entities.add({
-          position: Cesium.Cartesian3.fromDegrees(coordinates[0], coordinates[1]),
-          point: {
-            pixelSize: 12,
-            color: Cesium.Color.fromCssColorString('#0EA5E9'),
-            outlineColor: Cesium.Color.WHITE,
-            outlineWidth: 2
-          },
-          label: {
-            text: placeName || query,
-            font: '14pt sans-serif',
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            outlineWidth: 2,
-            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            pixelOffset: new Cesium.Cartesian2(0, -12),
-            fillColor: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.BLACK
-          },
+            maxZoom: 16
+          }
+        );
+      } else {
+        map.flyTo({
+          center: coordinates,
+          zoom: zoom,
+          pitch: viewMode === '3d' ? 60 : 0,
+          duration: 2000,
+          essential: true
         });
-
-        cesiumEntitiesRef.current.push(entity);
-
-        // Use bbox for better framing if available
-        if (bbox && bbox.length === 4) {
-          const west = Cesium.Math.toRadians(bbox[0]);
-          const south = Cesium.Math.toRadians(bbox[1]);
-          const east = Cesium.Math.toRadians(bbox[2]);
-          const north = Cesium.Math.toRadians(bbox[3]);
-
-          const rectangle = new Cesium.Rectangle(west, south, east, north);
-          
-          cesiumViewer.camera.flyTo({
-            destination: cesiumViewer.camera.getRectangleCameraCoordinates(rectangle),
-            duration: 2,
-            orientation: {
-              heading: Cesium.Math.toRadians(0),
-              pitch: Cesium.Math.toRadians(-45),
-              roll: 0.0
-            }
-          });
-        } else {
-          cesiumViewer.camera.flyTo({
-            destination: Cesium.Cartesian3.fromDegrees(coordinates[0], coordinates[1], altitude),
-            duration: 2,
-            orientation: {
-              heading: Cesium.Math.toRadians(0),
-              pitch: Cesium.Math.toRadians(-45),
-              roll: 0.0
-            }
-          });
-        }
       }
 
       toast.success('Location found!');
@@ -288,7 +214,7 @@ const Index = () => {
         
         map.fitBounds(bounds, {
           padding: 100,
-          pitch: 45,
+          pitch: viewMode === '3d' ? 45 : 0,
           duration: 2000
         });
 
@@ -306,42 +232,50 @@ const Index = () => {
 
   return (
     <div className="relative h-screen w-full bg-background">
-      {mapType === 'mapbox' ? (
-        <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} mapStyle={mapStyle} viewMode={viewMode} />
-      ) : (
-        <CesiumMap onMapLoad={handleCesiumLoad} viewMode={viewMode} />
-      )}
+      <MapboxMap accessToken={accessToken} onMapLoad={handleMapLoad} mapStyle={mapStyle} viewMode={viewMode} />
       
       <div className="absolute top-4 left-4 right-4 md:left-4 md:right-auto md:w-96 space-y-4 z-10">
         <LocationSearch onSearch={handleLocationSearch} />
-        {mapType === 'mapbox' && (
-          <DirectionsPanel 
-            onGetDirections={handleGetDirections}
-            directions={directions}
-            isLoading={isLoadingDirections}
-          />
+        {showDirections && (
+          <div className="relative">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-card border border-border shadow-sm z-10"
+              onClick={() => setShowDirections(false)}
+            >
+              <X className="h-3 w-3" />
+            </Button>
+            <DirectionsPanel 
+              onGetDirections={handleGetDirections}
+              directions={directions}
+              isLoading={isLoadingDirections}
+            />
+          </div>
         )}
       </div>
 
+      {/* Directions toggle button */}
+      {!showDirections && (
+        <Button
+          variant="default"
+          size="icon"
+          className="absolute bottom-20 left-4 h-12 w-12 rounded-full shadow-lg z-10"
+          onClick={() => setShowDirections(true)}
+        >
+          <Navigation className="h-5 w-5" />
+        </Button>
+      )}
+
       <div className="absolute top-4 right-4 space-y-2 z-10">
-        <MapTypeSwitcher 
-          currentMap={mapType}
-          onMapChange={setMapType}
+        <MapStyleSwitcher 
+          onStyleChange={setMapStyle}
+          currentStyle={mapStyle}
         />
-        <ViewModeSwitcher
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-        />
-        {mapType === 'mapbox' && (
-          <MapStyleSwitcher 
-            onStyleChange={setMapStyle}
-            currentStyle={mapStyle}
-          />
-        )}
       </div>
 
       <div className="absolute bottom-4 right-4 p-3 bg-card/95 backdrop-blur-glass border border-border rounded-lg shadow-panel text-xs text-muted-foreground">
-        <p>© {mapType === 'mapbox' ? 'Mapbox' : 'Cesium'} · 3D Map Viewer</p>
+        <p>© Mapbox · 3D Map Viewer</p>
       </div>
     </div>
   );
