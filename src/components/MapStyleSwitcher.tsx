@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import { Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,33 +25,25 @@ const MAP_STYLES = [
 ];
 
 const MapStyleSwitcher = ({ onStyleChange, currentStyle }: MapStyleSwitcherProps) => {
-  const getCurrentStyleName = () => {
-    const style = MAP_STYLES.find(s => s.url === currentStyle);
-    return style ? style.name : 'Standard';
-  };
-
   return (
-    <Card className="bg-card/95 backdrop-blur-glass border-border shadow-panel">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="w-full gap-2">
-            <Layers className="h-4 w-4" />
-            {getCurrentStyleName()}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          {MAP_STYLES.map((style) => (
-            <DropdownMenuItem
-              key={style.id}
-              onClick={() => onStyleChange(style.url)}
-              className={currentStyle === style.url ? 'bg-primary/10' : ''}
-            >
-              {style.name}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </Card>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon" className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 bg-card/95 backdrop-blur-sm">
+          <Layers className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {MAP_STYLES.map((style) => (
+          <DropdownMenuItem
+            key={style.id}
+            onClick={() => onStyleChange(style.url)}
+            className={currentStyle === style.url ? 'bg-primary/10' : ''}
+          >
+            {style.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
