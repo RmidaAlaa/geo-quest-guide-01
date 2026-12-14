@@ -1,46 +1,72 @@
 # 3D Map Navigator
 
-An interactive web map to search places, switch between 2D and 3D views, and plan driving routes with step-by-step directions. Built with React and Mapbox GL.
+> A React + Mapbox GL web map that finds places, switches between a flat 2D and a tilted 3D view across nine map styles, and plans driving routes with distance, duration and turn-by-turn steps.
 
 ## Features
 
-- **Location search** – find addresses, cities and points of interest with Mapbox Geocoding
-- **Route planning** – driving routes with distance, duration and turn-by-turn instructions (Mapbox Directions)
-- **2D / 3D view** – switch between a flat map and a tilted 3D view
-- **Map styles** – Standard, Streets, Outdoors, Light, Dark, Satellite, Satellite Streets and Navigation (day/night)
-- **Google Maps link** – open the same route in Google Maps
-- **Responsive UI** – works on desktop and mobile
+- **Place search** – Mapbox Geocoding API (first match); the map flies to the result and drops a marker with a popup.
+- **Driving directions** – geocodes the origin and destination, calls the Mapbox Directions API (`driving` profile, GeoJSON geometry, steps), draws the route as a line layer, fits the map to it, and lists total distance, duration and each maneuver instruction.
+- **Open in Google Maps** – sends the same origin and destination to Google Maps in a new tab.
+- **2D / 3D view** – pitch 0° or 45–60°, animated.
+- **Nine map styles** – Standard, Streets, Outdoors, Light, Dark, Satellite, Satellite Streets, Navigation Day, Navigation Night.
+- **Responsive layout** – Tailwind CSS and shadcn/ui components.
 
-## Tech Stack
+The app was scaffolded with [Lovable](https://lovable.dev) (React + Vite + shadcn/ui template); commits from the Lovable bot are in the history.
 
-- React 18, TypeScript, Vite
-- Tailwind CSS, shadcn/ui
-- Mapbox GL JS, Mapbox Geocoding and Directions APIs
+## Architecture
 
-## Project Structure
-
+```mermaid
+flowchart TB
+    subgraph UI["React app (src/pages/Index.tsx)"]
+        LS["LocationSearch<br/>+ MapStyleSwitcher"]
+        DP["DirectionsPanel<br/>origin · destination · steps"]
+        VM["ViewModeSwitcher<br/>2D / 3D"]
+        MAP["MapboxMap<br/>mapbox-gl Map"]
+        IDX["Index page state<br/>map · style · view mode · markers · route"]
+    end
+    LS --> IDX
+    DP --> IDX
+    VM --> IDX
+    IDX --> MAP
+    IDX -- "GET /geocoding/v5/mapbox.places" --> GEO["Mapbox Geocoding API"]
+    IDX -- "GET /directions/v5/mapbox/driving" --> DIR["Mapbox Directions API"]
+    MAP -- "style + tiles" --> TILES["Mapbox styles and tiles"]
+    DP -- "new tab" --> GM["Google Maps"]
 ```
-src/
-├── components/
-│   ├── MapboxMap.tsx          # Map setup and controls
-│   ├── LocationSearch.tsx     # Search bar
-│   ├── DirectionsPanel.tsx    # Route form and step list
-│   ├── MapStyleSwitcher.tsx   # Map style picker
-│   ├── ViewModeSwitcher.tsx   # 2D/3D toggle
-│   ├── ApiKeyInput.tsx        # Mapbox token prompt
-│   └── ui/                    # shadcn/ui components
-├── pages/
-│   └── Index.tsx              # Main page: search and routing logic
-└── main.tsx
+
+### Route request
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant P as DirectionsPanel
+    participant I as Index page
+    participant G as Geocoding API
+    participant D as Directions API
+    participant M as Map
+    U->>P: origin + destination, submit
+    P->>I: onGetDirections(origin, destination)
+    I->>G: geocode origin
+    I->>G: geocode destination
+    G-->>I: coordinates
+    I->>M: origin and destination markers
+    I->>D: driving route, geometries=geojson, steps=true
+    D-->>I: route geometry, distance, duration, steps
+    I->>M: add or update the route line layer, fit bounds
+    I-->>P: directions
+    P-->>U: distance, duration, step list
 ```
 
-## Getting Started
+## Tech stack
 
-### Requirements
-- Node.js 18+
-- A free Mapbox public access token ([get one here](https://account.mapbox.com/access-tokens/))
+- React 18, TypeScript 5, Vite 5
+- Mapbox GL JS 3, Mapbox Geocoding and Directions REST APIs
+- Tailwind CSS 3, shadcn/ui (Radix UI), lucide-react icons
+- TanStack Query provider, React Router
 
-### Installation
+## Build and run
+
+Requirements: Node.js 18+.
 
 ```bash
 git clone https://github.com/RmidaAlaa/geo-quest-guide-01.git
@@ -49,16 +75,33 @@ npm install
 npm run dev
 ```
 
-Open the local URL shown in the terminal. On first launch, paste your Mapbox token when the app asks for it.
-
-### Scripts
+The Mapbox public token is set as `accessToken` in `src/pages/Index.tsx`. To use your own, create one at [account.mapbox.com](https://account.mapbox.com/access-tokens/) and replace it there. (`ApiKeyInput.tsx`, a token prompt component, exists but is not used by the page.)
 
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Start the development server |
-| `npm run build` | Build for production |
+| `npm run build` | Production build |
 | `npm run preview` | Preview the production build |
 | `npm run lint` | Run ESLint |
+
+## Project structure
+
+```
+src/
+├── pages/
+│   ├── Index.tsx              # Page state, geocoding, routing, markers, route layer
+│   └── NotFound.tsx
+├── components/
+│   ├── MapboxMap.tsx          # Map creation, navigation control, style and pitch changes
+│   ├── LocationSearch.tsx     # Search bar
+│   ├── DirectionsPanel.tsx    # Route form, summary and step list
+│   ├── MapStyleSwitcher.tsx   # Nine Mapbox styles
+│   ├── ViewModeSwitcher.tsx   # 2D / 3D toggle
+│   ├── ApiKeyInput.tsx        # Token prompt (unused)
+│   └── ui/                    # shadcn/ui components
+├── hooks/, lib/
+└── main.tsx, App.tsx
+```
 
 ## Author
 
